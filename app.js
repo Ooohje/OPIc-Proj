@@ -239,6 +239,7 @@
 
   async function enter(u) {
     user = u;
+    if (isSubPage && !recovering) return subPage();
     if (!u) { store.uid = null; me = null; setContent([]); leave(); authView(); return; }
     if (recovering) { gate = 'reset'; authView(); return; }
     card('<p class="sub" role="status">불러오는 중</p>');
@@ -248,7 +249,6 @@
     me = data?.[0];
     if (!me) { await sb.auth.signOut({ scope: 'local' }); return; }
     if (me.status !== 'approved') return waitView();
-    if (isSubPage) return subPage();
     const res = await sb.from('content').select('key,data');
     if (user?.id !== u.id) return;
     if (res.error) return retryView();
@@ -261,17 +261,16 @@
     const wait = signedOut || me.status === 'pending';
     card(`<h1>${wait ? '관리자 승인을<br>기다리고 있어요' : '이용할 수 없는 계정이에요'}</h1><p class="sub">${wait ? '가입은 끝났습니다.<br>승인되면 로그인해서 바로 시작할 수 있어요.' : '궁금한 점은 관리자에게 물어봐 주세요.'}</p>${signedOut ? '<button class="btn" data-gate="login">로그인 화면으로</button>' : `${wait ? '<button class="btn" data-act="reload">다시 확인</button>' : ''}<button class="soft" data-act="signout">로그아웃</button>`}`);
   }
-  // 권한이 없거나 없는 주소면 null, 비밀번호가 필요하거나 틀리면 빈 문자열이 온다.
+  // 로그인과 따로, 비밀번호만으로 여는 화면. 맞는지는 서버가 확인하고 요청마다 다시 검사한다.
   async function subPage(pin = '') {
-    const { data, error } = await sb.rpc('open_page', { slug, pin });
+    const call = (name, args) => sb.rpc(name, { slug, pin, ...args });
+    const { data, error } = await call('open_page');
     if (error) return retryView();
-    if (data === null) return card('<h1>없는 페이지예요</h1><p class="sub">주소를 다시 확인해 주세요.</p><a class="btn" href="./">처음으로</a>');
-    if (data === '') {
-      card(`<h1>비밀번호를 입력해 주세요</h1><form id="pin"><input class="field mask" name="pin" type="text" inputmode="numeric" autocomplete="off" required aria-label="비밀번호" placeholder="비밀번호"><p class="msg" role="status">${pin ? '비밀번호가 맞지 않아요.' : ''}</p><button class="btn">확인</button></form>`);
-      root.querySelector('[name=pin]').focus();
-      return;
-    }
-    new Function('app', data)({ sb, root, esc, toast, signOut, userId: user.id });
+    if (data.state === 'ok') return new Function('app', data.code)({ call, root, esc, toast, lock: () => subPage() });
+    if (data.state === 'none') return card('<h1>없는 페이지예요</h1><p class="sub">주소를 다시 확인해 주세요.</p><a class="btn" href="./">처음으로</a>');
+    if (data.state === 'locked') return card('<h1>잠시 잠겼어요</h1><p class="sub">비밀번호를 여러 번 틀렸습니다.<br>1시간 안에 다시 열려요.</p><button class="btn" data-act="reload">다시 확인</button>');
+    card(`<h1>비밀번호를 입력해 주세요</h1><form id="pin"><input class="field mask" name="pin" type="text" inputmode="numeric" autocomplete="off" required aria-label="비밀번호" placeholder="비밀번호"><p class="msg" role="status">${data.state === 'wrong' ? '비밀번호가 맞지 않아요.' : ''}</p><button class="btn">확인</button></form>`);
+    root.querySelector('[name=pin]').focus();
   }
 
   /* ---------- 오늘 ---------- */
