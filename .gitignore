@@ -1,0 +1,10 @@
+# 교재와 학습 내용은 올리지 않는다
+*.pdf
+*.md.bak
+content*/
+private*/
+.omc/
+.env*
+node_modules/
+supabase/
+*.sql
