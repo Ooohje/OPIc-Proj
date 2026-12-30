@@ -190,8 +190,8 @@
     }[gate];
     const pw = gate !== 'forgot', email = gate !== 'reset';
     card(`<h1>${f[0]}</h1><p class="sub">${f[1]}</p><form id="auth">
-      ${email ? '<input class="field" name="email" type="email" required autocomplete="email" aria-label="이메일" placeholder="이메일">' : ''}
-      ${pw ? `<input class="field" name="pw" type="password" required minlength="${gate === 'login' ? 1 : 8}" autocomplete="${gate === 'login' ? 'current-password' : 'new-password'}" aria-label="비밀번호" placeholder="${gate === 'login' ? '비밀번호' : '비밀번호 8자 이상'}">` : ''}
+      ${email ? '<input class="field" name="email" type="email" readonly required autocomplete="email" aria-label="이메일" placeholder="이메일">' : ''}
+      ${pw ? `<input class="field" name="pw" type="password" readonly required minlength="${gate === 'login' ? 1 : 8}" autocomplete="${gate === 'login' ? 'current-password' : 'new-password'}" aria-label="비밀번호" placeholder="${gate === 'login' ? '비밀번호' : '비밀번호 8자 이상'}">` : ''}
       <p class="msg ${gateMsg.ok ? 'good' : ''}" role="status">${esc(gateMsg.text)}</p>
       <button class="btn">${f[2]}</button></form><div class="links">${f[3]}</div>`);
   }
@@ -253,7 +253,7 @@
     if (error) return retryView();
     if (data === null) return card('<h1>없는 페이지예요</h1><p class="sub">주소를 다시 확인해 주세요.</p><a class="btn" href="./">처음으로</a>');
     if (data === '') {
-      card(`<h1>비밀번호를 입력해 주세요</h1><form id="pin"><input class="field" name="pin" type="password" inputmode="numeric" autocomplete="off" required aria-label="비밀번호" placeholder="비밀번호"><p class="msg" role="status">${pin ? '비밀번호가 맞지 않아요.' : ''}</p><button class="btn">확인</button></form>`);
+      card(`<h1>비밀번호를 입력해 주세요</h1><form id="pin"><input class="field mask" name="pin" type="text" inputmode="numeric" autocomplete="off" required aria-label="비밀번호" placeholder="비밀번호"><p class="msg" role="status">${pin ? '비밀번호가 맞지 않아요.' : ''}</p><button class="btn">확인</button></form>`);
       root.querySelector('[name=pin]').focus();
       return;
     }
@@ -497,6 +497,10 @@
     else if (d.word) store.set('w:' + d.word, e.target.checked ? 1 : null);
     else if (e.target.id === 'scope') { deck.scope = e.target.value; newDeck(); wordsView(); }
   });
+  // 브라우저가 저장된 비밀번호를 미리 채우지 않도록 잠가 두고, 폼을 만지는 순간 푼다.
+  const unlock = (e) => e.target.closest('#auth')?.querySelectorAll('[readonly]').forEach((i) => { i.readOnly = false; });
+  root.addEventListener('pointerdown', unlock);
+  root.addEventListener('focusin', unlock);
   let memoTimer;
   root.addEventListener('input', (e) => {
     if (e.target.id !== 'memo') return;

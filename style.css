@@ -36,7 +36,8 @@ button { cursor: pointer; }
 .gate form { width: 100%; display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
 .lab { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 15px; }
 .field { width: 100%; height: 54px; padding: 0 22px; border: 1px solid var(--line); border-radius: 27px; background: var(--fill); text-align: center; text-align-last: center; font-size: 16px; font-weight: 500; -webkit-appearance: none; appearance: none; }
-.field::placeholder { color: var(--sub); opacity: 1; }
+.field::placeholder { color: #7a7f89; font-weight: 400; opacity: 1; }
+.mask:not(:placeholder-shown) { -webkit-text-security: disc; }
 .msg { min-height: 1.5em; font-size: 15px; color: #b00012; }
 .msg.good { color: var(--link) !important; }
 .links { display: flex; justify-content: center; flex-wrap: wrap; column-gap: 26px; }
