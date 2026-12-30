@@ -188,16 +188,23 @@
       forgot: ['비밀번호 찾기', '가입한 이메일로 링크를 보내 드려요', '링크 받기', '<button class="link" data-gate="login">로그인으로 돌아가기</button>'],
       reset: ['새 비밀번호', '앞으로 사용할 비밀번호를 적어 주세요', '바꾸기', ''],
     }[gate];
-    const pw = gate !== 'forgot', email = gate !== 'reset';
+    const pw = gate !== 'forgot', confirm = gate === 'signup' || gate === 'reset', email = gate !== 'reset';
     card(`<h1>${f[0]}</h1><p class="sub">${f[1]}</p><form id="auth">
       ${email ? '<input class="field" name="email" type="email" readonly required autocomplete="email" aria-label="이메일" placeholder="이메일">' : ''}
       ${pw ? `<input class="field" name="pw" type="password" readonly required minlength="${gate === 'login' ? 1 : 8}" autocomplete="${gate === 'login' ? 'current-password' : 'new-password'}" aria-label="비밀번호" placeholder="${gate === 'login' ? '비밀번호' : '비밀번호 8자 이상'}">` : ''}
+      ${confirm ? '<input class="field" name="pw2" type="password" readonly required autocomplete="new-password" aria-label="비밀번호 확인" placeholder="비밀번호 확인">' : ''}
+      ${gate === 'signup' ? '<p class="sub">비밀번호는 암호화되어 보관됩니다.</p>' : ''}
       <p class="msg ${gateMsg.ok ? 'good' : ''}" role="status">${esc(gateMsg.text)}</p>
       <button class="btn">${f[2]}</button></form><div class="links">${f[3]}</div>`);
   }
-  const AUTH_ERR = { invalid_credentials: '이메일이나 비밀번호가 맞지 않아요.', email_not_confirmed: '받은 메일함에서 이메일 확인을 먼저 해 주세요.', weak_password: '더 긴 비밀번호를 사용해 주세요.', user_already_exists: '이미 가입된 이메일이에요. 로그인해 주세요.', same_password: '지금과 다른 비밀번호를 적어 주세요.', over_email_send_rate_limit: '메일을 너무 자주 요청했어요. 잠시 뒤 다시 해 주세요.', over_request_rate_limit: '시도가 너무 많아요. 잠시 뒤 다시 해 주세요.', signup_disabled: '지금은 가입을 받지 않아요.', email_address_not_authorized: '이 주소로는 확인 메일을 보낼 수 없어요. 관리자에게 알려 주세요.' };
+  const AUTH_ERR = { invalid_credentials: '이메일이나 비밀번호가 맞지 않아요.', weak_password: '더 긴 비밀번호를 사용해 주세요.', user_already_exists: '이미 가입된 이메일이에요. 로그인해 주세요.', same_password: '지금과 다른 비밀번호를 적어 주세요.', over_email_send_rate_limit: '메일을 너무 자주 요청했어요. 잠시 뒤 다시 해 주세요.', over_request_rate_limit: '시도가 너무 많아요. 잠시 뒤 다시 해 주세요.', signup_disabled: '지금은 가입을 받지 않아요.', email_address_not_authorized: '이 주소로는 확인 메일을 보낼 수 없어요. 관리자에게 알려 주세요.' };
   async function submitAuth(form) {
     const email = form.email?.value.trim(), password = form.pw?.value, b = form.querySelector('.btn');
+    if (form.pw2 && form.pw2.value !== password) {
+      form.querySelector('.msg').className = 'msg';
+      form.querySelector('.msg').textContent = '비밀번호가 서로 달라요. 다시 확인해 주세요.';
+      form.pw2.focus(); form.pw2.select(); return;
+    }
     b.disabled = true; gateMsg.text = ''; gateMsg.ok = false;
     const back = base + (isSubPage ? slug : '');
     const r = await ({
@@ -206,8 +213,9 @@
       forgot: () => sb.auth.resetPasswordForEmail(email, { redirectTo: back }),
       reset: () => sb.auth.updateUser({ password }),
     })[gate]().catch((error) => ({ error }));
+    // 이메일 확인 대신 관리자 승인으로 가입이 끝나므로, 세션이 없어도 승인 대기로 안내한다.
+    if (r.error?.code === 'email_not_confirmed' || (gate === 'signup' && !r.error && !r.data.session)) { gate = 'login'; return waitView(true); }
     if (r.error) gateMsg.text = AUTH_ERR[r.error.code] || '연결하지 못했어요. 잠시 뒤 다시 해 주세요.';
-    else if (gate === 'signup' && !r.data.session) { gate = 'login'; gateMsg.ok = true; gateMsg.text = '확인 메일을 보냈어요. 메일의 링크를 누른 뒤 로그인해 주세요.'; }
     else if (gate === 'forgot') { gate = 'login'; gateMsg.ok = true; gateMsg.text = '가입된 이메일이면 곧 링크가 도착해요.'; }
     else if (gate === 'reset') { recovering = false; gate = 'login'; toast('비밀번호를 바꿨어요'); return enter(user); }
     else return; // 로그인되면 onAuthStateChange가 이어받는다
@@ -243,9 +251,9 @@
     route();
   }
   const retryView = () => card('<h1>연결하지 못했어요</h1><p class="sub">인터넷 연결을 확인해 주세요.</p><button class="btn" data-act="reload">다시 시도</button>');
-  function waitView() {
-    const wait = me.status === 'pending';
-    card(`<h1>${wait ? '승인을 기다리고 있어요' : '이용할 수 없는 계정이에요'}</h1><p class="sub">${wait ? '가입은 끝났습니다.<br>관리자가 승인하면 바로 시작돼요.' : '궁금한 점은 관리자에게 물어봐 주세요.'}</p>${wait ? '<button class="btn" data-act="reload">다시 확인</button>' : ''}<button class="soft" data-act="signout">로그아웃</button>`);
+  function waitView(signedOut) {
+    const wait = signedOut || me.status === 'pending';
+    card(`<h1>${wait ? '관리자 승인을<br>기다리고 있어요' : '이용할 수 없는 계정이에요'}</h1><p class="sub">${wait ? '가입은 끝났습니다.<br>승인되면 로그인해서 바로 시작할 수 있어요.' : '궁금한 점은 관리자에게 물어봐 주세요.'}</p>${signedOut ? '<button class="btn" data-gate="login">로그인 화면으로</button>' : `${wait ? '<button class="btn" data-act="reload">다시 확인</button>' : ''}<button class="soft" data-act="signout">로그아웃</button>`}`);
   }
   // 권한이 없거나 없는 주소면 null, 비밀번호가 필요하거나 틀리면 빈 문자열이 온다.
   async function subPage(pin = '') {
