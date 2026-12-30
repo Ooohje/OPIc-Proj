@@ -59,6 +59,7 @@ button { cursor: pointer; }
 .starred { display: flex; color: #9a5000; }
 .bar-top { width: 100%; display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
 .bar-top i { width: 46px; }
+.bar-top h1 { font-size: 24px; }
 
 .ring { position: relative; flex: none; }
 .ring svg { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }

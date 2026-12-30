@@ -119,8 +119,12 @@
   const qs = (d) => Object.values(Q).filter((q) => q.day === d.day);
   const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const diffDays = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
-  const rawDay = () => diffDays(conf().start, localDate()) + 1;
-  const todayNo = () => Math.min(30, Math.max(1, rawDay()));
+  // 그날 할 일을 다 끝내야 다음 Day로 간다. 끝낸 날에는 그 Day에 머물고, 날짜가 바뀌면 넘어간다.
+  const dKey = (n) => `r${round()}:d:${n}`;
+  const todayNo = () => {
+    const n = days.find((d) => !dayDone(d))?.day || 30;
+    return n > 1 && store.get(dKey(n - 1)) === localDate() ? n - 1 : n;
+  };
   const dayOf = (n) => days.find((d) => d.day === n);
 
   /* ---------- 소리와 녹음 ---------- */
@@ -176,6 +180,8 @@
   const show = (html, nav, cls = '') => {
     root.innerHTML = `<main class="col ${cls}">${html}</main>${nav ? `<nav class="tabs" aria-label="메뉴">${NAV.map(([k, h, l]) => `<a href="${h}" ${k === nav ? 'aria-current="page"' : ''}>${icon(k)}${l}</a>`).join('')}</nav>` : ''}`;
   };
+  // 온 화면으로 돌아간다. 주소로 바로 들어와 돌아갈 곳이 없으면 href로 간다.
+  const topBar = (title) => `<div class="bar-top"><a class="round" data-back href="#/" aria-label="뒤로">${icon('back')}</a><h1>${title}</h1><i></i></div>`;
   const card = (html) => show(`<section class="glass gate">${html}</section>`, null, 'mid');
 
   /* ---------- 로그인 ---------- */
@@ -269,23 +275,25 @@
   }
 
   /* ---------- 오늘 ---------- */
+  const PACE = '오늘 할 일을 다 끝내야 다음 Day로 넘어가요.<br>쉬는 날에는 일정도 그대로 멈춰요.';
   function setupView() {
     const c = conf();
-    card(`<h1>언제 시작할까요?</h1><p class="sub">시작일이 Day 1이 됩니다</p><form id="setup"><label class="lab">시작일<input class="field" type="date" name="start" required value="${esc(c.start || localDate())}"></label><label class="lab">시험일 (정해졌다면)<input class="field" type="date" name="test" value="${esc(c.test || '')}"></label><button class="btn">시작하기</button></form>`);
+    card(`<h1>30일 학습을<br>시작할까요?</h1><p class="sub">${PACE}</p><form id="setup"><label class="lab">시험일 (정해졌다면)<input class="field" type="date" name="test" value="${esc(c.test || '')}"></label><button class="btn">시작하기</button></form>`);
   }
   function todayView() {
     const n = todayNo(), d = dayOf(n), steps = stepsOf(d), c = conf();
-    const late = days.find((x) => x.day < n && !dayDone(x));
     const next = qs(d).find((q) => !store.get(qKey(q.id)));
     const left = c.test ? diffDays(localDate(), c.test) : null;
-    const before = rawDay() < 1 ? `시작까지 ${1 - rawDay()}일` : '';
+    const rest = days.filter((x) => !dayDone(x)).length, done = dayDone(d);
+    const pace = left > 0 ? `시험까지 ${left}일, 남은 학습 ${rest}일` : left === 0 ? '오늘이 시험일이에요' : '';
     show(`<header class="head"><p class="sub">${new Intl.DateTimeFormat('ko', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date())}</p><h1 class="big">${esc(d.title)}</h1></header>
       <div class="split"><div class="stack">${ring(156, 15, `<b>Day ${n}</b><span class="sub" id="cnt"></span>`, false, 'dayring')}
-      ${[before, left > 0 ? `시험까지 ${left}일` : left === 0 ? '오늘이 시험일이에요' : ''].filter(Boolean).map((t) => `<p class="on-wall">${t}</p>`).join('')}</div>
+      ${pace ? `<p class="on-wall">${pace}</p>` : ''}${left > 0 && rest > left ? `<p class="sub">시험 전에 다 끝내려면 ${rest - left}일치를 앞당겨야 해요</p>` : ''}
+      <p class="${done ? 'on-wall' : 'sub'}">${!done ? PACE : n < 30 ? '오늘 학습을 끝냈어요.<br>다음 Day는 내일 열려요.' : '30일을 모두 끝냈어요.<br>일정에서 2회차를 시작할 수 있어요.'}</p></div>
       <div class="stack"><section class="glass list">${steps.map(([t, m], i) => `<label class="step"><input type="checkbox" data-step="${n}:${i}" ${store.get(sKey(n, i)) ? 'checked' : ''}><span class="dot">${icon('check', 18)}</span><span class="grow">${t}</span><span class="sub">${m}분</span></label>`).join('')}</section>
       <a class="btn" href="${d.exam ? '#/exam' : d.review || !next ? `#/day/${n}` : `#/q/${next.id}`}">${d.exam ? '모의고사 보러 가기' : d.review ? '복습 문제 보기' : next ? '이어서 연습하기' : '오늘 내용 다시 보기'}</a>
       ${d.exam || d.review ? '' : `<a class="soft" href="#/day/${n}">오늘 내용 전체 보기</a>`}
-      ${late ? `<a class="soft" href="#/day/${late.day}">밀린 Day ${late.day} 하러 가기</a>` : ''}</div></div>`, 'today');
+${done && n < 30 ? `<button class="soft" data-act="ahead">Day ${n + 1} 미리 하기</button>` : ''}</div></div>`, 'today');
     drawDay(d);
   }
   function drawDay(d) {
@@ -298,7 +306,7 @@
   let picked = 0;
   function planView() {
     const t = todayNo(), sel = dayOf(picked || t), r = round(), list = qs(sel), done = list.filter((q) => store.get(qKey(q.id))).length;
-    show(`<header class="head"><h1>30일 일정</h1></header>
+    show(`${topBar('30일 일정')}
       <div class="seg">${[1, 2].map((x) => `<button data-round="${x}" aria-pressed="${x === r}">${x}회차</button>`).join('')}</div>
       ${r === 2 ? '<p class="on-wall">모범답변을 펼치지 않고 1분 30초를 채워 보세요</p>' : ''}
       <section class="glass cal">${days.map((d) => `<button data-day="${d.day}" class="${dayDone(d) ? 'done' : ''} ${d.day === t ? 'now' : ''} ${d.day === sel.day ? 'sel' : ''}" aria-label="${d.day}일차 ${esc(d.title)}${dayDone(d) ? ', 완료' : ''}">${d.day}</button>`).join('')}</section>
@@ -320,7 +328,7 @@
     const d = dayOf(n); if (!d) return location.replace('#/plan');
     const stars = d.exam ? Object.values(Q).filter((q) => store.get('star:' + q.id)) : [];
     const group = (h, l) => l.length ? `<section class="glass list"><h2>${esc(h)}</h2>${l.map(qRow).join('')}</section>` : '';
-    show(`<div class="bar-top"><a class="round" href="#/plan" aria-label="일정으로">${icon('back')}</a><span>Day ${n}</span><i></i></div>
+    show(`<div class="bar-top"><a class="round" data-back href="#/plan" aria-label="뒤로">${icon('back')}</a><span>Day ${n}</span><i></i></div>
       <header class="head"><h1>${esc(d.title)}</h1><p class="sub">${esc(d.focus)}</p></header>
       ${(d.notes || []).map(noteHtml).join('')}
       ${d.review ? group('오늘 다시 말할 문제', reviewPicks()) : ''}
@@ -334,8 +342,8 @@
   function qView(id) {
     const q = Q[id]; if (!q) return location.replace('#/plan');
     cur = { q, url: null };
-    const n = q.topic.q.length, next = Q[`${q.topic.key}-${q.i + 1}`];
-    show(`<div class="bar-top"><a class="round" href="#/day/${q.day}" aria-label="Day ${q.day}로">${icon('back')}</a><span>${esc(q.topic.name)}, ${q.i + 1} / ${n}</span><button class="round" data-act="star" aria-pressed="${!!store.get('star:' + id)}" aria-label="다시 볼 문제로 표시">${icon('star')}</button></div>
+    const n = q.topic.q.length, next = Q[`${q.topic.key}-${q.i + 1}`], prev = Q[`${q.topic.key}-${q.i - 1}`];
+    show(`<div class="bar-top"><a class="round" data-back href="#/day/${q.day}" aria-label="뒤로">${icon('back')}</a><span>${esc(q.topic.name)}, ${q.i + 1} / ${n}</span><button class="round" data-act="star" aria-pressed="${!!store.get('star:' + id)}" aria-label="다시 볼 문제로 표시">${icon('star')}</button></div>
       <header class="head"><p class="sub">${TYPES[q.type]}${q.page ? `, 교재 ${q.page}쪽` : ''}</p><h1 class="ask" lang="en">${esc(q.text)}</h1></header>
       <button class="soft fit" data-act="sayq">${icon('sound', 22)}질문 듣기</button>
       <div class="split top"><section class="glass speak">${ring(208, 18, '<b class="clock" id="clock">0:00</b><span class="sub" id="hint">1분부터 목표 구간</span>', true, 'timer')}
@@ -343,7 +351,7 @@
       <div class="stack"><section class="glass order"><h2>말할 순서</h2><ol>${q.order.map((o) => `<li>${esc(o)}</li>`).join('')}</ol></section>
         <details class="glass"><summary>모범답변</summary><p class="answer" lang="en">${esc(q.answer)}</p><button class="soft fit" data-act="saya">${icon('sound', 22)}답변 듣기</button></details>
         <details class="glass" ${store.get('memo:' + id) ? 'open' : ''}><summary>내 답변</summary><textarea id="memo" rows="7" maxlength="6000" aria-label="내 답변" placeholder="내 이야기로 바꿔 적어 보세요">${esc(store.get('memo:' + id) || '')}</textarea><p class="sub" id="sync">${SYNC[store.state]}</p></details>
-        <button class="btn toggle" data-act="done" id="done"></button>${next ? `<a class="soft" href="#/q/${next.id}">다음 문제</a>` : `<a class="soft" href="#/day/${q.day}">Day ${q.day}로 돌아가기</a>`}</div></div>`, 'plan');
+        <button class="btn toggle" data-act="done" id="done"></button><div class="pair">${prev ? `<a class="soft" href="#/q/${prev.id}">이전 문제</a>` : ''}${next ? `<a class="soft" href="#/q/${next.id}">다음 문제</a>` : `<a class="soft" href="#/day/${q.day}">Day ${q.day} 목록</a>`}</div></div></div>`, 'plan');
     drawDone(); setRing(document.getElementById('timer'), 0);
   }
   function drawDone() {
@@ -389,7 +397,8 @@
       list: () => `<section class="glass list">${all.map((x) => `<div class="row"><input type="checkbox" class="native" data-word="${x.id}" id="w${x.id}" ${store.get('w:' + x.id) ? 'checked' : ''}><label class="dot" for="w${x.id}" aria-label="외웠음">${icon('check', 18)}</label><button class="line grow" data-say="${esc(x.en)}"><b lang="en">${esc(x.en)}</b><span class="sub">${esc(x.ko)}</span></button></div>`).join('')}</section>`,
       frame: () => frames.map((f) => `<section class="glass note"><h2>${esc(f.h)}</h2><p class="sub">${esc(f.order)}</p>${f.lines.map(([a, b]) => `<button class="line" data-say="${esc(a)}"><b lang="en">${esc(a)}</b><span class="sub">${esc(b)}</span></button>`).join('')}</section>`).join(''),
     }[deck.tab]();
-    show(`<header class="head"><h1>표현</h1></header><div class="seg">${[['card', '카드'], ['list', '목록'], ['frame', '답변 틀']].map(([k, l]) => `<button data-tab="${k}" aria-pressed="${deck.tab === k}">${l}</button>`).join('')}</div>${deck.tab === 'frame' ? '' : sel}${body}`, 'words');
+    const prevCard = deck.tab === 'card' && deck.i > 0 ? '<button class="link" data-act="prevcard">이전 카드</button>' : '';
+    show(`${topBar('표현')}<div class="seg">${[['card', '카드'], ['list', '목록'], ['frame', '답변 틀']].map(([k, l]) => `<button data-tab="${k}" aria-pressed="${deck.tab === k}">${l}</button>`).join('')}</div>${deck.tab === 'frame' ? '' : sel}${body}${prevCard}`, 'words');
     const s = document.getElementById('scope'); if (s) s.value = deck.scope;
   }
 
@@ -406,7 +415,7 @@
   }
   const mocks = () => Object.keys(store.map).filter((k) => k.startsWith('mock:') && store.get(k)).sort().reverse();
   function examHome() {
-    show(`<header class="head"><h1>모의고사</h1></header><section class="glass gate">${ring(120, 12, '<b>15</b><span class="sub">문제</span>', false, 'er')}<p class="sub">자기소개, 콤보 세트 3개, 롤플레이,<br>비교와 이슈까지 40분 안에 답합니다.<br>질문이 끝나면 녹음이 시작돼요.</p><button class="btn" data-act="examstart">시작하기</button></section>
+    show(`${topBar('모의고사')}<section class="glass gate">${ring(120, 12, '<b>15</b><span class="sub">문제</span>', false, 'er')}<p class="sub">자기소개, 콤보 세트 3개, 롤플레이,<br>비교와 이슈까지 40분 안에 답합니다.<br>질문이 끝나면 녹음이 시작돼요.</p><button class="btn" data-act="examstart">시작하기</button></section>
       ${mocks().length ? `<section class="glass list"><h2>지난 기록</h2>${mocks().map((k) => { const m = store.get(k), short = m.q.filter((x) => x.s < 60).length; return `<a class="row" href="#/result/${k.slice(5)}"><span class="grow"><b>${new Intl.DateTimeFormat('ko', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(+k.slice(5))}</b><span class="sub">${m.q.length}문제 답변, 1분 미만 ${short}개, 시제 틀림 ${m.q.filter((x) => x.x).length}개</span></span>${icon('next', 20)}</a>`; }).join('')}</section>` : ''}`, 'exam');
     setRing(document.getElementById('er'), 1);
   }
@@ -446,14 +455,14 @@
   function resultView(id) {
     const m = store.get('mock:' + id); if (!m) return location.replace('#/exam');
     const live = +id === exam.id;
-    show(`<div class="bar-top"><a class="round" href="#/exam" aria-label="시험으로">${icon('back')}</a><span>모의고사 결과</span><i></i></div><header class="head"><h1>${m.q.filter((x) => x.s >= 60).length}문제를 1분 넘게 말했어요</h1><p class="sub">${live ? '녹음은 이 화면을 새로 열면 사라져요. 지금 들어 보세요.' : '녹음은 저장하지 않아 시간과 표시만 남아 있어요.'}</p></header>
+    show(`<div class="bar-top"><a class="round" data-back href="#/exam" aria-label="뒤로">${icon('back')}</a><span>모의고사 결과</span><i></i></div><header class="head"><h1>${m.q.filter((x) => x.s >= 60).length}문제를 1분 넘게 말했어요</h1><p class="sub">${live ? '녹음은 이 화면을 새로 열면 사라져요. 지금 들어 보세요.' : '녹음은 저장하지 않아 시간과 표시만 남아 있어요.'}</p></header>
       <section class="glass list">${m.q.map((x, i) => { const q = Q[x.id]; return q ? `<div class="res"><a href="#/q/${x.id}"><b>${i + 1}. ${esc(q.topic.name)}, ${esc(q.title)}</b></a><span class="sub">${mmss(x.s)}${x.s < 60 ? ', 1분 미만' : ''}</span><div class="acts">${live && exam.res[i]?.url ? `<button class="mini" data-play="${i}"><span>듣기</span></button>` : ''}<button class="mini" data-tense="${i}" aria-pressed="${!!x.x}">시제 틀림</button><button class="mini" data-star="${x.id}" aria-pressed="${!!store.get('star:' + x.id)}">다시 볼 문제</button></div></div>` : ''; }).join('')}</section>`, 'exam');
   }
 
   /* ---------- 설정 ---------- */
   function settingsView() {
     const c = conf(), stars = Object.values(Q).filter((q) => store.get('star:' + q.id));
-    show(`<header class="head"><h1>설정</h1><p class="sub">${esc(user.email)}</p></header><section class="glass gate"><form id="setup"><label class="lab">시작일<input class="field" type="date" name="start" required value="${esc(c.start)}"></label><label class="lab">시험일<input class="field" type="date" name="test" value="${esc(c.test || '')}"></label><label class="lab">읽어 주는 속도<select class="field" name="rate">${[[0.8, '느리게'], [0.95, '보통'], [1.1, '빠르게']].map(([v, l]) => `<option value="${v}" ${(c.rate || 0.95) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label><button class="btn">저장</button></form></section>
+    show(`${topBar('설정')}<p class="sub">${esc(user.email)}</p><section class="glass gate"><form id="setup"><label class="lab">시험일<input class="field" type="date" name="test" value="${esc(c.test || '')}"></label><label class="lab">읽어 주는 속도<select class="field" name="rate">${[[0.8, '느리게'], [0.95, '보통'], [1.1, '빠르게']].map(([v, l]) => `<option value="${v}" ${(c.rate || 0.95) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label><button class="btn">저장</button></form></section>
       ${stars.length ? `<section class="glass list"><h2>다시 볼 문제</h2>${stars.map(qRow).join('')}</section>` : ''}
       <button class="soft" data-act="signout">로그아웃</button><p class="on-wall" id="sync" role="status">${SYNC[store.state]}</p>`, 'settings');
   }
@@ -473,18 +482,25 @@
     const [, p = '', a = ''] = location.hash.split('/');
     ({ '': todayView, plan: planView, day: () => dayView(+a), q: () => qView(a), words: () => { newDeck(); wordsView(); }, exam: examHome, result: () => resultView(a), settings: settingsView }[p] || todayView)();
   }
-  addEventListener('hashchange', route);
+  const trail = [location.hash];
+  addEventListener('hashchange', () => {
+    if (trail.length > 1 && trail[trail.length - 2] === location.hash) trail.pop(); else trail.push(location.hash);
+    route();
+  });
 
   const ACT = {
+    ahead: () => { store.set(dKey(todayNo()), 'ahead'); todayView(); scrollTo(0, 0); },
     reload: () => enter(user), signout: signOut,
     star: (b) => { const k = 'star:' + cur.q.id, on = !store.get(k); store.set(k, on ? 1 : null); b.setAttribute('aria-pressed', on); toast(on ? '다시 볼 문제에 넣었어요' : '다시 볼 문제에서 뺐어요'); },
     sayq: () => speak(cur.q.text), saya: () => speak(cur.q.answer), rec: toggleRec, playback: (b) => play(cur.url, b),
     done: () => { const k = qKey(cur.q.id); store.set(k, store.get(k) ? null : 1); drawDone(); },
+    prevcard: () => { deck.i--; deck.open = false; wordsView(); },
     flip: () => { deck.open = !deck.open; wordsView(); }, redeck: () => { newDeck(); wordsView(); },
     examstart: examStart, examhear: examSay, examtext: () => { exam.text = true; examDraw(); }, examanswer: examAnswer, examnext: examNext,
     examquit: () => { if (confirm('모의고사를 그만둘까요? 지금까지의 답변은 남지 않아요.')) { leave(); route(); } },
   };
   root.addEventListener('click', (e) => {
+    if (e.target.closest('[data-back]') && trail.length > 1) { e.preventDefault(); return history.back(); }
     const b = e.target.closest('button, a[data-deck]'); if (!b) return;
     const d = b.dataset;
     if (d.act) ACT[d.act](b);
@@ -501,7 +517,13 @@
   });
   root.addEventListener('change', (e) => {
     const d = e.target.dataset;
-    if (d.step) { const [n, i] = d.step.split(':').map(Number); store.set(sKey(n, i), e.target.checked ? 1 : null); drawDay(dayOf(n)); }
+    if (d.step) { const [n, i] = d.step.split(':').map(Number); const was = dayDone(dayOf(n));
+      store.set(sKey(n, i), e.target.checked ? 1 : null);
+      const now = dayDone(dayOf(n));
+      if (was === now) return drawDay(dayOf(n));
+      store.set(dKey(n), now ? localDate() : null); todayView(); // 끝냈을 때와 되돌렸을 때 안내를 바꾼다
+      root.querySelector(`[data-step="${n}:${i}"]`)?.focus();
+    }
     else if (d.word) store.set('w:' + d.word, e.target.checked ? 1 : null);
     else if (e.target.id === 'scope') { deck.scope = e.target.value; newDeck(); wordsView(); }
   });
@@ -520,7 +542,7 @@
     if (e.target.id === 'pin') { e.preventDefault(); e.target.querySelector('.btn').disabled = true; subPage(e.target.pin.value); }
     if (e.target.id === 'setup') {
       e.preventDefault(); const f = e.target, first = !conf().start;
-      store.set('cfg', { ...conf(), start: f.start.value, test: f.test.value || null, ...(f.rate ? { rate: +f.rate.value } : {}) });
+      store.set('cfg', { ...conf(), start: conf().start || localDate(), test: f.test.value || null, ...(f.rate ? { rate: +f.rate.value } : {}) });
       if (first) route(); else toast('저장했어요');
     }
   });
